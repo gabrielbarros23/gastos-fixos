@@ -55,5 +55,13 @@ export function describeInvoice(invoice: Invoice): string {
   return `Fatura de ${formatDayMonth(invoice.dueDate)} (fecha ${formatDayMonth(invoice.closingDate)})`;
 }
 
+/**
+ * "Fecha 25/12" enquanto a fatura está aberta e "Fechou 25/12" a partir do dia
+ * do fechamento, quando as compras já entram na fatura seguinte.
+ */
+export function invoiceClosingLabel(closingDate: string, today: string): string {
+  return `${closingDate <= today ? 'Fechou' : 'Fecha'} ${formatDayMonth(closingDate)}`;
+}
+
 /** Nome exibido para vencimentos sem forma de pagamento. */
 export const NO_PAYMENT_METHOD = 'Sem forma de pagamento';

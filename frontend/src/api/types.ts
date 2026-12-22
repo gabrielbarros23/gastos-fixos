@@ -105,11 +105,28 @@ export interface Occurrence {
   invoice: Invoice | null;
 }
 
+/** Fatura de cartão: o que sai da conta no dia em que ela vence. */
+export interface InvoiceItem {
+  paymentMethod: PaymentMethodRef;
+  closingDate: string;
+  dueDate: string;
+  expectedCents: number;
+  paidCents: number;
+  pendingCents: number;
+  occurrenceCount: number;
+  paidCount: number;
+  status: OccurrenceStatus;
+}
+
 export interface OccurrenceDay {
   date: string;
+  /** O que sai da conta no dia (no cartão, só a fatura) */
   totalExpectedCents: number;
   totalPaidCents: number;
+  /** Todos os vencimentos do dia, inclusive compras no cartão (com `invoice`) */
   occurrences: Occurrence[];
+  /** Faturas que vencem no dia */
+  invoices: InvoiceItem[];
 }
 
 export interface OccurrencesResponse {

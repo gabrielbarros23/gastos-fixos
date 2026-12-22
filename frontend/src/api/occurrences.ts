@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import { invalidateFinancialData, queryKeys } from './query-keys';
-import type { Occurrence, OccurrencesResponse, Summary } from './types';
+import type { InvoiceItem, Occurrence, OccurrencesResponse, Summary } from './types';
 
 export function fetchOccurrences(from: string, to: string, paymentMethodId?: string) {
   return api
@@ -52,6 +52,33 @@ export function useUnmarkPaid() {
   return useMutation({
     mutationFn: ({ expenseId, dueDate }: { expenseId: string; dueDate: string }) =>
       api.delete(paymentUrl(expenseId, dueDate)),
+    onSuccess: () => invalidateFinancialData(queryClient),
+  });
+}
+
+const invoiceUrl = (paymentMethodId: string, dueDate: string) =>
+  `/payment-methods/${paymentMethodId}/invoices/${dueDate}/payment`;
+
+/** Paga a fatura inteira (todas as compras dela que estão em aberto). */
+export function usePayInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      paymentMethodId,
+      dueDate,
+    }: {
+      paymentMethodId: string;
+      dueDate: string;
+    }) => (await api.put<InvoiceItem>(invoiceUrl(paymentMethodId, dueDate))).data,
+    onSuccess: () => invalidateFinancialData(queryClient),
+  });
+}
+
+export function useUnpayInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ paymentMethodId, dueDate }: { paymentMethodId: string; dueDate: string }) =>
+      api.delete(invoiceUrl(paymentMethodId, dueDate)),
     onSuccess: () => invalidateFinancialData(queryClient),
   });
 }

@@ -108,7 +108,7 @@ const Chips = styled.ul`
   }
 `;
 
-const Chip = styled.li<{ $color: string; $status: Occurrence['status'] }>`
+const Chip = styled.li<{ $color: string; $status: Occurrence['status']; $dim?: boolean }>`
   display: flex;
   align-items: center;
   gap: 4px;
@@ -148,6 +148,14 @@ const Chip = styled.li<{ $color: string; $status: Occurrence['status'] }>`
     flex-shrink: 0;
     color: ${({ theme }) => theme.colors.success};
   }
+
+  /* Compra no cartão: só informativa, quem sai da conta é a fatura. */
+  ${({ $dim }) =>
+    $dim &&
+    css`
+      opacity: 0.55;
+      font-style: italic;
+    `}
 `;
 
 const More = styled.li`
@@ -201,8 +209,9 @@ interface MonthGridProps {
 
 /**
  * Grade mensal feita à mão com CSS Grid: 7 colunas e uma célula por dia.
- * Cada célula mostra os vencimentos (chips no desktop, bolinhas no celular) e
- * o total previsto do dia.
+ * Cada célula mostra as faturas e os vencimentos (chips no desktop, bolinhas no
+ * celular) e o que sai da conta no dia. Compras no cartão aparecem apagadas: elas
+ * são pagas pela fatura, no dia em que ela vence.
  */
 export function MonthGrid({ cells, daysByDate, today, onSelectDay }: MonthGridProps) {
   return (
@@ -216,9 +225,28 @@ export function MonthGrid({ cells, daysByDate, today, onSelectDay }: MonthGridPr
         {cells.map((cell) => {
           const day = daysByDate.get(cell.date);
           const occurrences = day?.occurrences ?? [];
-          const hasItems = occurrences.length > 0;
+          const invoices = day?.invoices ?? [];
+          // Fatura primeiro (é o que sai da conta), depois os vencimentos.
+          const chips = [
+            ...invoices.map((invoice) => ({
+              key: `fatura-${invoice.paymentMethod.id}`,
+              name: `Fatura ${invoice.paymentMethod.name}`,
+              color: invoice.paymentMethod.color,
+              status: invoice.status,
+              onCard: false,
+            })),
+            ...occurrences.map((o) => ({
+              key: o.expenseId,
+              name: o.name,
+              color: o.category.color,
+              status: o.status,
+              onCard: o.invoice !== null,
+            })),
+          ];
+          const outflow = chips.filter((chip) => !chip.onCard);
+          const hasItems = chips.length > 0;
           const label = hasItems
-            ? `Dia ${cell.day}: ${pluralize(occurrences.length, 'vencimento', 'vencimentos')}, total ${formatCents(day!.totalExpectedCents)}`
+            ? `Dia ${cell.day}: ${pluralize(chips.length, 'item', 'itens')}, sai da conta ${formatCents(day!.totalExpectedCents)}`
             : `Dia ${cell.day}, sem vencimentos`;
 
           return (
@@ -236,22 +264,27 @@ export function MonthGrid({ cells, daysByDate, today, onSelectDay }: MonthGridPr
               {hasItems && (
                 <>
                   <Chips>
-                    {occurrences.slice(0, MAX_CHIPS).map((o) => (
-                      <Chip key={o.expenseId} $color={o.category.color} $status={o.status}>
-                        {o.status === 'PAID' && <Check size={11} strokeWidth={3} />}
-                        <span>{o.name}</span>
+                    {chips.slice(0, MAX_CHIPS).map((chip) => (
+                      <Chip
+                        key={chip.key}
+                        $color={chip.color}
+                        $status={chip.status}
+                        $dim={chip.onCard}
+                      >
+                        {chip.status === 'PAID' && <Check size={11} strokeWidth={3} />}
+                        <span>{chip.name}</span>
                       </Chip>
                     ))}
-                    {occurrences.length > MAX_CHIPS && (
-                      <More>+{occurrences.length - MAX_CHIPS} mais</More>
-                    )}
+                    {chips.length > MAX_CHIPS && <More>+{chips.length - MAX_CHIPS} mais</More>}
                   </Chips>
                   <Dots>
-                    {occurrences.slice(0, 6).map((o) => (
-                      <Dot key={o.expenseId} $color={o.category.color} $status={o.status} />
+                    {outflow.slice(0, 6).map((chip) => (
+                      <Dot key={chip.key} $color={chip.color} $status={chip.status} />
                     ))}
                   </Dots>
-                  <DayTotal>{formatCents(day!.totalExpectedCents)}</DayTotal>
+                  {outflow.length > 0 && (
+                    <DayTotal>{formatCents(day!.totalExpectedCents)}</DayTotal>
+                  )}
                 </>
               )}
             </Cell>

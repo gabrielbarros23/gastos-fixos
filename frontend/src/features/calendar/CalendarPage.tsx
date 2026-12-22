@@ -25,6 +25,7 @@ import { capitalize, formatCents, pluralize } from '../../lib/format';
 import { paymentMethodLabel } from '../../lib/payment-methods';
 import { useMonthParam } from '../../lib/useMonthParam';
 import { MonthGrid } from './MonthGrid';
+import { InvoiceRow } from './InvoiceRow';
 import { OccurrenceItem } from './OccurrenceItem';
 
 const Stats = styled.div`
@@ -153,16 +154,22 @@ export function CalendarPage() {
     [data],
   );
 
-  // Totais só do mês (a grade também mostra dias dos meses vizinhos).
+  // Totais só do mês (a grade também mostra dias dos meses vizinhos), pelo que
+  // sai da conta: no cartão, a fatura (as compras já estão somadas nela).
   const totals = useMemo(() => {
     const result = { expected: 0, paid: 0, open: 0, overdueCount: 0 };
     for (const day of data?.days ?? []) {
       if (!day.date.startsWith(month)) continue;
+      result.expected += day.totalExpectedCents;
+      result.paid += day.totalPaidCents;
       for (const o of day.occurrences) {
-        result.expected += o.expectedAmountCents;
-        if (o.payment) result.paid += o.payment.paidAmountCents;
-        else result.open += o.expectedAmountCents;
+        if (o.invoice) continue;
+        if (!o.payment) result.open += o.expectedAmountCents;
         if (o.status === 'OVERDUE') result.overdueCount += 1;
+      }
+      for (const invoice of day.invoices) {
+        result.open += invoice.pendingCents;
+        if (invoice.status === 'OVERDUE') result.overdueCount += 1;
       }
     }
     return result;
@@ -175,7 +182,7 @@ export function CalendarPage() {
     <>
       <PageHeader
         title={capitalize(formatYearMonth(month))}
-        subtitle="Seus vencimentos do mês. Clique em um dia para ver e marcar como pago."
+        subtitle="O que sai da conta em cada dia. No cartão, a fatura entra no dia em que vence."
         actions={
           <MonthNav>
             {isFetching && !isPending && <Spinner $size={16} />}
@@ -287,12 +294,15 @@ export function CalendarPage() {
         {selectedDay && (
           <>
             <DayList>
+              {selectedDay.invoices.map((invoice) => (
+                <InvoiceRow key={invoice.paymentMethod.id} invoice={invoice} />
+              ))}
               {selectedDay.occurrences.map((occurrence) => (
                 <OccurrenceItem key={occurrence.expenseId} occurrence={occurrence} />
               ))}
             </DayList>
             <DayFooter>
-              <span>Total do dia</span>
+              <span>Sai da conta no dia</span>
               <span>{formatCents(selectedDay.totalExpectedCents)}</span>
             </DayFooter>
           </>

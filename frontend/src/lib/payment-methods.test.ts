@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   describeInvoice,
   describePaymentMethod,
+  invoiceClosingLabel,
   isCardType,
   paymentMethodLabel,
 } from './payment-methods';
@@ -26,6 +27,14 @@ describe('describeInvoice', () => {
     expect(describeInvoice({ closingDate: '2026-10-25', dueDate: '2026-11-05' })).toBe(
       'Fatura de 05/11 (fecha 25/10)',
     );
+  });
+});
+
+describe('invoiceClosingLabel', () => {
+  it('só diz que a fatura fechou a partir do dia do fechamento', () => {
+    expect(invoiceClosingLabel('2026-12-25', '2026-12-24')).toBe('Fecha 25/12');
+    expect(invoiceClosingLabel('2026-12-25', '2026-12-25')).toBe('Fechou 25/12');
+    expect(invoiceClosingLabel('2026-12-25', '2026-12-26')).toBe('Fechou 25/12');
   });
 });
 

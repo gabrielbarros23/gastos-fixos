@@ -9,7 +9,7 @@ import { Field, Input } from '../../components/ui/Field';
 import { MoneyInput } from '../../components/ui/MoneyInput';
 import { useToast } from '../../components/ui/Toast';
 import { todayIso } from '../../lib/dates';
-import { formatCents, formatDate } from '../../lib/format';
+import { formatCents, formatDate, formatDayMonth } from '../../lib/format';
 import { describeInvoice, paymentMethodLabel } from '../../lib/payment-methods';
 import { STATUS_LABEL, STATUS_TONE } from './status';
 
@@ -74,6 +74,12 @@ const Actions = styled.div`
   flex-wrap: wrap;
   gap: ${({ theme }) => theme.space[2]};
   padding-left: 22px;
+`;
+
+const CardNote = styled.p`
+  padding-left: 22px;
+  font-size: ${({ theme }) => theme.font.size.xs};
+  color: ${({ theme }) => theme.colors.textMuted};
 `;
 
 const PayForm = styled.form`
@@ -161,7 +167,11 @@ export function OccurrenceItem({ occurrence }: { occurrence: Occurrence }) {
         </Amount>
       </Top>
 
-      {editing ? (
+      {occurrence.invoice ? (
+        <CardNote>
+          Compra no cartão: é paga pela fatura de {formatDayMonth(occurrence.invoice.dueDate)}.
+        </CardNote>
+      ) : editing ? (
         <PayForm
           onSubmit={(event) => {
             event.preventDefault();
