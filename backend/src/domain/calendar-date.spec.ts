@@ -5,7 +5,6 @@ import {
   daysBetween,
   daysInMonth,
   fromDbDate,
-  isLeapYear,
   isValidCalendarDate,
   monthsBetween,
   parseCalendarDate as d,
@@ -14,18 +13,6 @@ import {
 } from './calendar-date.js';
 
 describe('calendar-date', () => {
-  describe('isLeapYear', () => {
-    it.each([
-      [2024, true],
-      [2026, false],
-      [2028, true],
-      [1900, false], // divisível por 100 e não por 400
-      [2000, true], // divisível por 400
-    ])('%i → %s', (year, expected) => {
-      expect(isLeapYear(year)).toBe(expected);
-    });
-  });
-
   describe('daysInMonth', () => {
     it.each([
       [2026, 1, 31],

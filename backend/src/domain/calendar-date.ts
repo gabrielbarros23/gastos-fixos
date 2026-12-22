@@ -19,10 +19,6 @@ export interface DateParts {
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function isLeapYear(year: number): boolean {
-  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-}
-
 export function daysInMonth(year: number, month: number): number {
   // Dia 0 do mês seguinte = último dia deste mês.
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -137,11 +133,8 @@ export function todayIn(
     day: 'numeric',
   }).formatToParts(now);
 
-  const get = (type: Intl.DateTimeFormatPartTypes) =>(
-    Number(parts.find((part) => 
-      (part.type === type))?.value
-    )
-  );
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value);
 
   return fromParts({ year: get('year'), month: get('month'), day: get('day') });
 }
