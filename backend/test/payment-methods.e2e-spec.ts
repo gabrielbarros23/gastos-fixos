@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { addDays, todayIn } from '../src/domain/calendar-date.js';
 import {
   authHeader,
   categoryIdsByName,
@@ -14,6 +15,15 @@ interface Method {
   id: string;
   name: string;
 }
+
+interface CalendarDay {
+  date: string;
+  occurrences: { paymentMethod: Method | null }[];
+}
+
+/** Dias do calendário que têm compras (os dias de fatura podem vir sem nenhuma). */
+const withCharges = (days: CalendarDay[]) =>
+  days.filter((day) => day.occurrences.length > 0);
 
 interface MethodSummary {
   paymentMethod: { name: string } | null;
@@ -307,12 +317,11 @@ describe('Formas de pagamento (e2e)', () => {
         .expect(201);
 
       const body = await occurrences('2030-01-01', '2030-04-30');
-      const methods = body.days.map(
-        (day: { date: string; occurrences: { paymentMethod: Method }[] }) => [
-          day.date,
-          day.occurrences[0].paymentMethod.name,
-        ],
-      );
+      // Só os dias com compras (os dias de vencimento de fatura vêm sem compras).
+      const methods = withCharges(body.days).map((day: CalendarDay) => [
+        day.date,
+        day.occurrences[0].paymentMethod?.name,
+      ]);
       expect(methods).toEqual([
         ['2030-01-10', 'Nubank'],
         ['2030-02-10', 'Nubank'],
@@ -353,7 +362,7 @@ describe('Formas de pagamento (e2e)', () => {
         .expect(201);
 
       let body = await occurrences('2030-02-01', '2030-02-28');
-      expect(body.days[0].occurrences[0].paymentMethod).toBeNull();
+      expect(withCharges(body.days)[0].occurrences[0].paymentMethod).toBeNull();
 
       await api()
         .delete(
@@ -362,7 +371,9 @@ describe('Formas de pagamento (e2e)', () => {
         .set(authHeader(user))
         .expect(204);
       body = await occurrences('2030-02-01', '2030-02-28');
-      expect(body.days[0].occurrences[0].paymentMethod.name).toBe('Nubank');
+      expect(withCharges(body.days)[0].occurrences[0].paymentMethod?.name).toBe(
+        'Nubank',
+      );
     });
 
     it('corrigir um registro muda também o período passado', async () => {
@@ -387,7 +398,9 @@ describe('Formas de pagamento (e2e)', () => {
         .expect(200);
 
       const body = await occurrences('2030-01-01', '2030-01-31');
-      expect(body.days[0].occurrences[0].paymentMethod.name).toBe('C6 Pix');
+      expect(withCharges(body.days)[0].occurrences[0].paymentMethod?.name).toBe(
+        'C6 Pix',
+      );
     });
 
     it('valida a vigência: não antes do início (400) nem repetida (409)', async () => {
@@ -431,7 +444,9 @@ describe('Formas de pagamento (e2e)', () => {
         .expect(200);
 
       const body = await occurrences('2030-01-01', '2030-01-31');
-      expect(body.days[0].occurrences[0].paymentMethod.name).toBe('Nubank');
+      expect(withCharges(body.days)[0].occurrences[0].paymentMethod?.name).toBe(
+        'Nubank',
+      );
     });
 
     it('o calendário filtra por forma de pagamento', async () => {
@@ -452,11 +467,17 @@ describe('Formas de pagamento (e2e)', () => {
 
       const body = await occurrences(
         '2030-01-01',
-        '2030-01-31',
+        '2030-02-28',
         `&paymentMethodId=${card.id}`,
       );
-      expect(body.totalExpectedCents).toBe(5590);
-      expect(body.days).toHaveLength(1);
+      // A compra de 10/01 (e a de 10/02) e a fatura de 05/02 são do Nubank;
+      // o gasto sem forma de pagamento fica de fora.
+      expect(body.days.map((d: { date: string }) => d.date)).toEqual([
+        '2030-01-10',
+        '2030-02-05',
+        '2030-02-10',
+      ]);
+      expect(body.totalExpectedCents).toBe(5590); // só a fatura de 05/02
     });
   });
 
@@ -601,6 +622,138 @@ describe('Formas de pagamento (e2e)', () => {
           m.expectedCents,
         ]),
       ).toEqual([['PicPay', 5590]]);
+    });
+
+    it('o calendário mostra a fatura no dia em que vence e soma o que sai da conta', async () => {
+      const card = await nubank();
+      const transfer = await pix();
+      await createExpense(ctx.app, user, {
+        name: 'Netflix',
+        categoryId,
+        amountCents: 5590,
+        startDate: '2030-01-10',
+        paymentMethodId: card.id,
+      });
+      await createExpense(ctx.app, user, {
+        name: 'Spotify',
+        categoryId,
+        amountCents: 2190,
+        startDate: '2030-01-22',
+        paymentMethodId: card.id,
+      });
+      await createExpense(ctx.app, user, {
+        name: 'Aluguel',
+        categoryId,
+        amountCents: 150000,
+        startDate: '2030-02-05',
+        paymentMethodId: transfer.id,
+      });
+
+      const feb = await occurrences('2030-02-01', '2030-02-28');
+      const day5 = feb.days.find(
+        (d: { date: string }) => d.date === '2030-02-05',
+      );
+      // As compras de janeiro (antes do fechamento de 25/01) vencem na fatura de 05/02.
+      expect(day5.invoices).toEqual([
+        expect.objectContaining({
+          paymentMethod: expect.objectContaining({ name: 'Nubank' }),
+          closingDate: '2030-01-25',
+          dueDate: '2030-02-05',
+          expectedCents: 5590 + 2190,
+          occurrenceCount: 2,
+          status: 'PENDING',
+        }),
+      ]);
+      expect(day5.totalExpectedCents).toBe(150000 + 5590 + 2190);
+      // As compras de fevereiro aparecem no dia, mas não somam (vão para a fatura de março).
+      const day10 = feb.days.find(
+        (d: { date: string }) => d.date === '2030-02-10',
+      );
+      expect(day10.occurrences[0].invoice.dueDate).toBe('2030-03-05');
+      expect(day10.totalExpectedCents).toBe(0);
+      expect(feb.totalExpectedCents).toBe(150000 + 5590 + 2190);
+    });
+
+    it('compra no cartão só fica atrasada depois do vencimento da fatura', async () => {
+      // Fecha dia 28 e vence dia 27 do mês seguinte: a fatura de uma compra de
+      // ontem sempre vence no futuro.
+      const card = await createMethod({
+        name: 'Cartão',
+        type: 'CREDIT_CARD',
+        closingDay: 28,
+        dueDay: 27,
+      });
+      const yesterday = addDays(todayIn('America/Sao_Paulo'), -1);
+      await createExpense(ctx.app, user, {
+        name: 'Compra de ontem',
+        categoryId,
+        amountCents: 1000,
+        startDate: yesterday,
+        paymentMethodId: card.id,
+      });
+
+      const body = await occurrences(yesterday, yesterday);
+      expect(body.days[0].occurrences[0].status).toBe('PENDING');
+    });
+
+    it('pagar a fatura marca todas as compras; desmarcar volta tudo', async () => {
+      const card = await nubank();
+      await createExpense(ctx.app, user, {
+        name: 'Netflix',
+        categoryId,
+        amountCents: 5590,
+        startDate: '2030-01-10',
+        paymentMethodId: card.id,
+      });
+      await createExpense(ctx.app, user, {
+        name: 'Spotify',
+        categoryId,
+        amountCents: 2190,
+        startDate: '2030-01-22',
+        paymentMethodId: card.id,
+      });
+      const url = `/api/payment-methods/${card.id}/invoices/2030-02-05/payment`;
+
+      const paid = await api().put(url).set(authHeader(user)).expect(200);
+      expect(paid.body).toMatchObject({
+        expectedCents: 5590 + 2190,
+        paidCents: 5590 + 2190,
+        paidCount: 2,
+        status: 'PAID',
+      });
+      // Repetir não paga em dobro
+      await api().put(url).set(authHeader(user)).expect(200);
+      expect(await ctx.prisma.payment.count()).toBe(2);
+
+      const jan = await occurrences('2030-01-01', '2030-01-31');
+      expect(
+        jan.days.map(
+          (d: { occurrences: { status: string }[] }) => d.occurrences[0].status,
+        ),
+      ).toEqual(['PAID', 'PAID']);
+
+      await api().delete(url).set(authHeader(user)).expect(204);
+      expect(await ctx.prisma.payment.count()).toBe(0);
+    });
+
+    it('fatura inexistente ou forma que não é cartão respondem 404', async () => {
+      const card = await nubank();
+      const transfer = await pix();
+      // O Nubank vence dia 5, não dia 6
+      await api()
+        .put(`/api/payment-methods/${card.id}/invoices/2030-02-06/payment`)
+        .set(authHeader(user))
+        .expect(404);
+      await api()
+        .put(`/api/payment-methods/${transfer.id}/invoices/2030-02-05/payment`)
+        .set(authHeader(user))
+        .expect(404);
+      // Cartão de outro usuário
+      const other = await registerUser(ctx.app);
+      await api()
+        .put(`/api/payment-methods/${card.id}/invoices/2030-02-05/payment`)
+        .set(authHeader(other))
+        .expect(404);
     });
   });
 });

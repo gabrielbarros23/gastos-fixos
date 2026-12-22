@@ -145,6 +145,19 @@ describe('occurrenceStatus', () => {
     );
     expect(status).toBe(expected);
   });
+
+  describe('com prazo de pagamento (payBy)', () => {
+    const charge = { dueDate: d('2026-03-10'), payment: null };
+
+    it('no cartão, só atrasa depois do vencimento da fatura', () => {
+      expect(
+        occurrenceStatus({ ...charge, payBy: d('2026-04-05') }, today),
+      ).toBe('PENDING');
+      expect(
+        occurrenceStatus({ ...charge, payBy: d('2026-03-14') }, today),
+      ).toBe('OVERDUE');
+    });
+  });
 });
 
 describe('totalsOf', () => {

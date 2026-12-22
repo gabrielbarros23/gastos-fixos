@@ -14,6 +14,7 @@ import { DEFAULT_CATEGORIES } from '../src/categories/default-categories.js';
 import {
   addDays,
   addMonthsClamped,
+  compareDates,
   fromParts,
   toDbDate,
   todayIn,
@@ -28,6 +29,8 @@ import {
   endDateForInstallments,
   type Frequency,
 } from '../src/domain/recurrence.js';
+import { billingOf, type CardCycle } from '../src/domain/credit-card.js';
+import { recordAt } from '../src/domain/effective-history.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 
 const DEMO_EMAIL = 'demo@gastos.dev';
@@ -199,18 +202,43 @@ function buildExpenses(today: CalendarDate): SeedExpense[] {
   ];
 }
 
+/** Ciclo da fatura do cartão vigente na data (null se não for cartão de crédito). */
+function cardCycleAt(
+  expense: SeedExpense,
+  date: CalendarDate,
+): CardCycle | null {
+  const current = recordAt(expense.paymentMethods, date);
+  const method = PAYMENT_METHODS.find((m) => m.name === current?.method);
+  return method && 'closingDay' in method
+    ? { closingDay: method.closingDay, dueDay: method.dueDay }
+    : null;
+}
+
 /**
- * Vencimentos já passados ficam pagos no próprio dia, com duas exceções para a
- * demo ter o que mostrar: a última mensalidade da academia fica em atraso, e a
- * Netflix de dois meses atrás foi paga com um valor diferente do previsto.
+ * Vencimentos já passados ficam pagos no próprio dia (no cartão, só quando a
+ * fatura já venceu), com duas exceções para a demo ter o que mostrar: a última
+ * mensalidade da academia fica em atraso, e a Netflix de dois meses atrás foi
+ * paga com um valor diferente do previsto.
  */
 function buildPayments(
-  name: string,
+  expense: SeedExpense,
   schedule: ExpenseSchedule,
   today: CalendarDate,
 ) {
+  const { name } = expense;
   const yesterday = addDays(today, -1);
-  const past = projectOccurrences(schedule, schedule.startDate, yesterday);
+  // Só está pago o que já tinha de ser pago: no cartão, quando a FATURA vence
+  // (uma compra de ontem cuja fatura vence mês que vem ainda está em aberto).
+  const past = projectOccurrences(
+    schedule,
+    schedule.startDate,
+    yesterday,
+  ).filter((o) => {
+    const payBy =
+      billingOf(o.dueDate, cardCycleAt(expense, o.dueDate)).invoice?.dueDate ??
+      o.dueDate;
+    return compareDates(payBy, yesterday) <= 0;
+  });
   const lastTwoMonths = addMonthsClamped(today, -2);
 
   return past
@@ -292,7 +320,7 @@ async function main(): Promise<void> {
             effectiveFrom: toDbDate(effectiveFrom),
           })),
         },
-        payments: { create: buildPayments(expense.name, schedule, today) },
+        payments: { create: buildPayments(expense, schedule, today) },
       },
     });
   }

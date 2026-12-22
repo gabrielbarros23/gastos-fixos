@@ -18,6 +18,7 @@ import {
   addMonthsToYearMonth,
   firstDayOf,
   lastDayOf,
+  monthOf,
   type YearMonth,
 } from '../domain/year-month.js';
 import { EXPENSE_INCLUDE, toSchedule } from '../expenses/expense-schedule.js';
@@ -27,7 +28,11 @@ import {
   MAX_PERIOD_DAYS,
   OccurrencesQueryDto,
 } from './dto/occurrences-query.dto.js';
-import { OccurrencesResponseDto } from './dto/occurrences-response.dto.js';
+import {
+  InvoiceItemDto,
+  OccurrencesResponseDto,
+} from './dto/occurrences-response.dto.js';
+import { groupInvoices, type InvoiceGroup } from './invoices.js';
 import {
   toExpenseOccurrence,
   toPaymentRecord,
@@ -62,32 +67,83 @@ export class OccurrencesService {
     }
 
     const today = this.clock.today();
-    const inPeriod = await this.findInPeriod(userId, from, to);
-    const occurrences = inPeriod
-      .filter(
-        (o) =>
-          !query.paymentMethodId ||
-          o.paymentMethod?.id === query.paymentMethodId,
+    const inRange = (date: CalendarDate) =>
+      compareDates(date, from) >= 0 && compareDates(date, to) <= 0;
+
+    // Busca desde 2 meses antes: as faturas que vencem no período podem ter
+    // compras feitas antes dele.
+    const all = (
+      await this.findInPeriod(
+        userId,
+        firstDayOf(
+          addMonthsToYearMonth(monthOf(from), -MAX_BILLING_DELAY_MONTHS),
+        ),
+        to,
       )
+    ).filter(
+      (o) =>
+        !query.paymentMethodId || o.paymentMethod?.id === query.paymentMethodId,
+    );
+
+    const charges = all
+      .filter((o) => inRange(o.dueDate))
       .sort(
         (a, b) =>
           compareDates(a.dueDate, b.dueDate) ||
           a.expense.name.localeCompare(b.expense.name, 'pt-BR'),
       );
-    const periodTotals = totalsOf(occurrences, today);
+    const invoices = groupInvoices(all)
+      .filter((group) => inRange(group.invoice.dueDate))
+      .sort((a, b) =>
+        a.paymentMethod.name.localeCompare(b.paymentMethod.name, 'pt-BR'),
+      );
+
+    // O que sai da conta: o que não é cartão + as faturas (que já somam as
+    // compras no cartão, então elas não contam de novo).
+    const outflow = (
+      dayCharges: ExpenseOccurrence[],
+      dayInvoices: InvoiceGroup[],
+    ) => {
+      const direct = totalsOf(
+        dayCharges.filter((o) => !o.billing.invoice),
+        today,
+      );
+      const onCard = totalsOf(
+        dayInvoices.flatMap((group) => group.occurrences),
+        today,
+      );
+      return {
+        expectedCents: direct.expectedCents + onCard.expectedCents,
+        paidCents: direct.paidCents + onCard.paidCents,
+      };
+    };
+
+    const chargesByDay = groupBy(charges, (o) => o.dueDate);
+    const invoicesByDay = groupBy(invoices, (group) => group.invoice.dueDate);
+    const dates = [
+      ...new Set([...chargesByDay.keys(), ...invoicesByDay.keys()]),
+    ].sort(compareDates);
+    const period = outflow(charges, invoices);
 
     return {
       from,
       to,
-      totalExpectedCents: periodTotals.expectedCents,
-      totalPaidCents: periodTotals.paidCents,
-      days: [...groupBy(occurrences, (o) => o.dueDate)].map(([date, items]) => {
-        const dayTotals = totalsOf(items, today);
+      totalExpectedCents: period.expectedCents,
+      totalPaidCents: period.paidCents,
+      days: dates.map((date) => {
+        const dayCharges = chargesByDay.get(date) ?? [];
+        const dayInvoices = invoicesByDay.get(date) ?? [];
+        const totals = outflow(dayCharges, dayInvoices);
         return {
           date,
-          totalExpectedCents: dayTotals.expectedCents,
-          totalPaidCents: dayTotals.paidCents,
-          occurrences: items.map((o) => OccurrenceResponseDto.from(o, today)),
+          totalExpectedCents: totals.expectedCents,
+          totalPaidCents: totals.paidCents,
+          occurrences: dayCharges.map((o) =>
+            OccurrenceResponseDto.from(o, today),
+          ),
+          invoices: dayInvoices.map((group) =>
+            InvoiceItemDto.from(group, today),
+          ),
         };
       }),
     };

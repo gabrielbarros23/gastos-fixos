@@ -64,12 +64,22 @@ export function occurrencesWithPayments(
   return occurrences.sort((a, b) => compareDates(a.dueDate, b.dueDate));
 }
 
+/**
+ * Uma ocorrência com o prazo de pagamento opcional. Na maioria das formas, o
+ * prazo é o próprio vencimento; no cartão de crédito, é o vencimento da FATURA
+ * (uma compra do dia 20 que entra na fatura do dia 5 só atrasa depois do dia 5).
+ */
+export type StatusInput = Pick<Occurrence, 'dueDate' | 'payment'> & {
+  payBy?: CalendarDate;
+};
+
 export function occurrenceStatus(
-  occurrence: Pick<Occurrence, 'dueDate' | 'payment'>,
+  occurrence: StatusInput,
   today: CalendarDate,
 ): OccurrenceStatus {
   if (occurrence.payment) return 'PAID';
-  return compareDates(occurrence.dueDate, today) < 0 ? 'OVERDUE' : 'PENDING';
+  const deadline = occurrence.payBy ?? occurrence.dueDate;
+  return compareDates(deadline, today) < 0 ? 'OVERDUE' : 'PENDING';
 }
 
 export interface OccurrenceTotals {
@@ -86,10 +96,8 @@ export interface OccurrenceTotals {
 }
 
 export function totalsOf(
-  occurrences: readonly Pick<
-    Occurrence,
-    'dueDate' | 'expectedAmountCents' | 'payment'
-  >[],
+  occurrences: readonly (StatusInput &
+    Pick<Occurrence, 'expectedAmountCents'>)[],
   today: CalendarDate,
 ): OccurrenceTotals {
   const totals: OccurrenceTotals = {

@@ -1,4 +1,4 @@
-import { fromDbDate } from '../domain/calendar-date.js';
+import { fromDbDate, type CalendarDate } from '../domain/calendar-date.js';
 import { billingOf, type Billing } from '../domain/credit-card.js';
 import type { Occurrence, PaymentRecord } from '../domain/occurrences.js';
 import {
@@ -15,6 +15,8 @@ export interface ExpenseOccurrence extends Occurrence {
   paymentMethod: PaymentMethod | null;
   /** Mês em que a cobrança pesa (no cartão, o do vencimento da fatura). */
   billing: Billing;
+  /** Até quando precisa ser paga: o vencimento, ou o da fatura no cartão. */
+  payBy: CalendarDate;
 }
 
 /** Liga a ocorrência ao gasto, com a forma de pagamento e a fatura daquela data. */
@@ -23,11 +25,13 @@ export function toExpenseOccurrence(
   expense: ExpenseWithRelations,
 ): ExpenseOccurrence {
   const paymentMethod = paymentMethodAt(expense, occurrence.dueDate);
+  const billing = billingOf(occurrence.dueDate, cardCycleOf(paymentMethod));
   return {
     ...occurrence,
     expense,
     paymentMethod,
-    billing: billingOf(occurrence.dueDate, cardCycleOf(paymentMethod)),
+    billing,
+    payBy: billing.invoice?.dueDate ?? occurrence.dueDate,
   };
 }
 
