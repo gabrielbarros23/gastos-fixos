@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 
 /** Filas da aplicação (BullMQ). Uma fila por tipo de trabalho. */
@@ -10,11 +11,16 @@ export const QUEUES = {
   maintenance: 'maintenance',
 } as const;
 
+const logger = new Logger('Queues');
+
 /**
  * Registra (ou atualiza) um job recorrente. `upsertJobScheduler` é
  * idempotente: reiniciar a API ou subir várias instâncias não cria
  * agendamentos duplicados, porque o agendador fica no Redis, identificado
  * pelo id. (Um `@Cron` em memória rodaria uma vez em CADA instância.)
+ *
+ * Um Redis sem persistência (como o gratuito do deploy) esquece os agendamentos
+ * quando reinicia, então eles são registrados de novo a cada reconexão.
  */
 export async function scheduleRecurringJob(
   queue: Queue,
@@ -22,5 +28,13 @@ export async function scheduleRecurringJob(
   cron: { pattern: string; tz: string },
   jobName: string,
 ): Promise<void> {
-  await queue.upsertJobScheduler(schedulerId, cron, { name: jobName });
+  const schedule = () =>
+    queue.upsertJobScheduler(schedulerId, cron, { name: jobName });
+
+  await schedule();
+  queue.getBackend().on('ready', () => {
+    schedule().catch((error: Error) =>
+      logger.warn(`Falha ao reagendar "${schedulerId}": ${error.message}`),
+    );
+  });
 }
