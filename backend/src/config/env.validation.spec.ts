@@ -30,6 +30,19 @@ describe('validateEnv', () => {
     );
   });
 
+  it('lê DEMO_MODE como booleano, e "false" não vira true', () => {
+    expect(validateEnv(required).DEMO_MODE).toBe(false);
+    expect(validateEnv({ ...required, DEMO_MODE: 'true' }).DEMO_MODE).toBe(
+      true,
+    );
+    expect(validateEnv({ ...required, DEMO_MODE: 'false' }).DEMO_MODE).toBe(
+      false,
+    );
+    expect(() => validateEnv({ ...required, DEMO_MODE: 'sim' })).toThrow(
+      /DEMO_MODE/,
+    );
+  });
+
   it('recusa custo de bcrypt fora do intervalo seguro', () => {
     expect(() => validateEnv({ ...required, BCRYPT_SALT_ROUNDS: '3' })).toThrow(
       /BCRYPT_SALT_ROUNDS/,

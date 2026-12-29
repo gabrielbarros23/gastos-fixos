@@ -1,7 +1,8 @@
 // O class-transformer lê os tipos declarados via reflection para converter valores.
 import 'reflect-metadata';
-import { plainToInstance } from 'class-transformer';
+import { plainToInstance, Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsEnum,
   IsInt,
   IsNotEmpty,
@@ -21,6 +22,8 @@ export enum NodeEnv {
   Test = 'test',
   Production = 'production',
 }
+
+const ENV_BOOLEANS: Record<string, boolean> = { true: true, false: false };
 
 /**
  * Variáveis de ambiente aceitas pela aplicação. São validadas no boot:
@@ -115,6 +118,12 @@ export class Env {
   MAIL_FROM: string = 'Gastos Fixos <lembretes@gastos.dev>';
 
   // --- Deploy ---
+
+  /** Demonstração pública: recria a conta demo todo dia e não envia e-mails. */
+  // Lê o valor original porque a conversão implícita faria "false" virar true.
+  @Transform(({ obj }) => ENV_BOOLEANS[obj.DEMO_MODE] ?? obj.DEMO_MODE)
+  @IsBoolean()
+  DEMO_MODE: boolean = false;
 
   /** Pasta com o build do frontend, para a API servir o site. Vazio = só a API. */
   @IsOptional()

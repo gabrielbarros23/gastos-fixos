@@ -1,6 +1,6 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConditionalModule, ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module.js';
@@ -9,6 +9,7 @@ import { PaymentMethodsModule } from './payment-methods/payment-methods.module.j
 import { ClockModule } from './common/clock/clock.module.js';
 import { ClientIpThrottlerGuard } from './common/http/client-ip-throttler.guard.js';
 import { NodeEnv, validateEnv, type Env } from './config/env.validation.js';
+import { DemoModule } from './demo/demo.module.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { HealthController } from './health/health.controller.js';
 import { OccurrencesModule } from './occurrences/occurrences.module.js';
@@ -54,6 +55,11 @@ import { UsersModule } from './users/users.module.js';
     OccurrencesModule,
     PaymentsModule,
     RemindersModule,
+    ConditionalModule.registerWhen(
+      DemoModule,
+      (env) => env.DEMO_MODE === 'true',
+      { debug: false },
+    ),
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ClientIpThrottlerGuard }],

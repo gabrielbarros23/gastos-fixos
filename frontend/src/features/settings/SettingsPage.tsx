@@ -50,6 +50,9 @@ const NameForm = styled.form`
   }
 `;
 
+/** Definida no build do deploy de demonstração (ver Dockerfile). */
+const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+
 const DAY_OPTIONS = Array.from({ length: 31 }, (_, days) => days);
 
 function daysLabel(days: number): string {
@@ -103,7 +106,11 @@ export function SettingsPage() {
           <Row>
             <div>
               <strong>Avisar antes dos vencimentos</strong>
-              <p>Um e-mail para cada conta que vai vencer, enviado para {user.email}.</p>
+              <p>
+                {DEMO_MODE
+                  ? 'Nesta demonstração, os e-mails não são enviados de verdade.'
+                  : `Um e-mail para cada conta que vai vencer, enviado para ${user.email}.`}
+              </p>
             </div>
             <Switch
               label="Lembretes por e-mail"

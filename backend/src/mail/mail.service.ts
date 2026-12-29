@@ -21,6 +21,7 @@ export class MailService implements OnModuleInit {
   private readonly transporter: Transporter;
   private readonly from: string;
   private readonly address: string;
+  private readonly demoMode: boolean;
 
   constructor(config: ConfigService<Env, true>) {
     const host = config.get('SMTP_HOST', { infer: true });
@@ -28,6 +29,7 @@ export class MailService implements OnModuleInit {
     const user = config.get('SMTP_USER', { infer: true });
     this.address = `${host}:${port}`;
     this.from = config.get('MAIL_FROM', { infer: true });
+    this.demoMode = config.get('DEMO_MODE', { infer: true });
     this.transporter = createTransport({
       host,
       port,
@@ -39,6 +41,7 @@ export class MailService implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
+    if (this.demoMode) return;
     // SMTP fora do ar não derruba a API: os envios falham e a fila re-tenta.
     try {
       await this.transporter.verify();
@@ -50,6 +53,12 @@ export class MailService implements OnModuleInit {
   }
 
   async send(message: MailMessage): Promise<void> {
+    // Na demo qualquer visitante cria conta com o e-mail de outra pessoa, então
+    // nada é enviado de verdade: o lembrete percorre a fila e termina no log.
+    if (this.demoMode) {
+      this.logger.log(`E-mail não enviado (modo demo): ${message.subject}`);
+      return;
+    }
     await this.transporter.sendMail({ from: this.from, ...message });
   }
 }

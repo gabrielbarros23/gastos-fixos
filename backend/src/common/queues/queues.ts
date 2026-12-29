@@ -9,6 +9,8 @@ export const QUEUES = {
   emails: 'emails',
   /** Tarefas de manutenção (ex.: limpar refresh tokens expirados). */
   maintenance: 'maintenance',
+  /** Recriação da conta demo (só existe com DEMO_MODE=true). */
+  demo: 'demo',
 } as const;
 
 const logger = new Logger('Queues');
