@@ -113,6 +113,13 @@ export class Env {
   @IsString()
   @IsNotEmpty()
   MAIL_FROM: string = 'Gastos Fixos <lembretes@gastos.dev>';
+
+  // --- Deploy ---
+
+  /** Pasta com o build do frontend, para a API servir o site. Vazio = só a API. */
+  @IsOptional()
+  @IsString()
+  FRONTEND_DIR?: string;
 }
 
 export function validateEnv(config: Record<string, unknown>): Env {
