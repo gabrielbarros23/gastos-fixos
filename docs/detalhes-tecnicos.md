@@ -2,7 +2,7 @@
 
 Complemento do [README](../README.md), para quem quiser ver as decisões e a organização do projeto mais a fundo.
 
-[Arquitetura](#arquitetura) · [Decisões técnicas](#decisões-técnicas) · [Modelo de dados](#modelo-de-dados) · [Testes](#testes) · [API](#api) · [Estrutura do repositório](#estrutura-do-repositório) · [Próximos passos](#próximos-passos)
+[Arquitetura](#arquitetura) · [Decisões técnicas](#decisões-técnicas) · [Modelo de dados](#modelo-de-dados) · [Testes](#testes) · [API](#api) · [Deploy](#deploy) · [Estrutura do repositório](#estrutura-do-repositório) · [Próximos passos](#próximos-passos)
 
 ## Arquitetura
 
@@ -178,7 +178,7 @@ O schema completo, com os comentários de cada campo, está em [`backend/prisma/
 
 ## Testes
 
-- **Unitários do backend** (`backend/src/**/*.spec.ts`): ficam ao lado do código e cobrem o domínio (aritmética de datas, recorrência, fatura de cartão, históricos e totais), a validação das variáveis de ambiente e o texto do e-mail. Não usam banco.
+- **Unitários do backend** (`backend/src/**/*.spec.ts`): ficam ao lado do código e cobrem o domínio (aritmética de datas, recorrência, fatura de cartão, históricos e totais), a validação das variáveis de ambiente, os dados da conta demo e o texto do e-mail. Não usam banco.
 - **End-to-end do backend** (`backend/test/*.e2e-spec.ts`): sobem a aplicação inteira, com a mesma configuração usada em produção, contra um banco separado (`gastos_test`), Redis e Mailpit. Limpam as tabelas entre um teste e outro e conferem os e-mails pela API HTTP do Mailpit.
 - **Unitários do frontend** (`frontend/src/lib/*.test.ts`): formatação de dinheiro, datas e textos.
 
@@ -204,6 +204,18 @@ Todas as rotas têm o prefixo `/api`:
 | Lembretes (só fora de produção) | `POST /reminders/run` |
 | Saúde | `GET /health` |
 
+## Deploy
+
+O deploy de demonstração usa os planos gratuitos do [Render](https://render.com), com os serviços descritos em [`render.yaml`](../render.yaml), e do [Neon](https://neon.com), para o PostgreSQL.
+
+- **Uma imagem só:** o [`Dockerfile`](../Dockerfile) compila o frontend e a API, e a própria API entrega o site. Com tudo na mesma origem, o cookie do refresh token funciona sem CORS.
+- **Migrations ao subir:** o contêiner aplica as que faltam antes de iniciar a API. Se uma falhar, a API não sobe.
+- **Conta demo sempre em dia:** com `DEMO_MODE=true`, um job diário recria a conta demo e desfaz o que os visitantes mudaram. Os lembretes passam pela fila, mas os e-mails não são enviados, porque qualquer visitante pode se cadastrar com o e-mail de outra pessoa.
+- **Limite por visitante:** atrás do proxy do Render, a API não vê o IP de quem acessa. `CLIENT_IP_HEADER` diz em qual header ele vem; sem isso, as 5 tentativas de login por minuto seriam divididas entre todo mundo.
+- **Primeiro acesso lento:** no plano gratuito, o serviço dorme após 15 minutos sem visitas e leva cerca de um minuto para acordar.
+
+Para publicar uma cópia, crie um banco no Neon e, no Render, um Blueprint a partir do repositório. Ele pede só a `DATABASE_URL`: use a connection string direta do Neon, sem connection pooling.
+
 ## Estrutura do repositório
 
 ```text
@@ -217,6 +229,7 @@ gastos-fixos/
 │   │   ├── occurrences/     calendário, resumo e faturas
 │   │   ├── reminders/       agendamento e workers dos lembretes (BullMQ)
 │   │   ├── mail/            envio por SMTP e template do e-mail
+│   │   ├── demo/            dados da conta demo e recriação diária no deploy
 │   │   ├── categories/  payment-methods/  payments/  users/
 │   │   └── common/  config/  prisma/
 │   └── test/                testes end-to-end (Supertest + infraestrutura real)
@@ -226,7 +239,9 @@ gastos-fixos/
 │       ├── features/        calendário, resumo, gastos, carteira, categorias e ajustes
 │       └── components/  lib/  styles/
 ├── docs/                    este documento e a coleção do Insomnia
-└── docker-compose.yml       PostgreSQL, Redis e Mailpit
+├── docker-compose.yml       PostgreSQL, Redis e Mailpit para o ambiente local
+├── Dockerfile               imagem do deploy: a API com o build do frontend
+└── render.yaml              serviços do deploy no Render
 ```
 
 ## Próximos passos
