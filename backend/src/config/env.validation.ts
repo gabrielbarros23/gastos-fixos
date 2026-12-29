@@ -120,6 +120,15 @@ export class Env {
   @IsOptional()
   @IsString()
   FRONTEND_DIR?: string;
+
+  /**
+   * Header em que o proxy do deploy informa o IP do visitante, usado no limite de
+   * requisições. Só defina se o proxy sempre sobrescreve o header; se não, o
+   * próprio cliente poderia forjar o IP.
+   */
+  @IsOptional()
+  @IsString()
+  CLIENT_IP_HEADER?: string;
 }
 
 export function validateEnv(config: Record<string, unknown>): Env {

@@ -2,11 +2,12 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './auth/auth.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { PaymentMethodsModule } from './payment-methods/payment-methods.module.js';
 import { ClockModule } from './common/clock/clock.module.js';
+import { ClientIpThrottlerGuard } from './common/http/client-ip-throttler.guard.js';
 import { NodeEnv, validateEnv, type Env } from './config/env.validation.js';
 import { ExpensesModule } from './expenses/expenses.module.js';
 import { HealthController } from './health/health.controller.js';
@@ -55,6 +56,6 @@ import { UsersModule } from './users/users.module.js';
     RemindersModule,
   ],
   controllers: [HealthController],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [{ provide: APP_GUARD, useClass: ClientIpThrottlerGuard }],
 })
 export class AppModule {}
