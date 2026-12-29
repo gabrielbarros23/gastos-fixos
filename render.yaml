@@ -1,0 +1,47 @@
+# Deploy de demonstração no Render, no plano gratuito (Blueprint).
+# O PostgreSQL fica no Neon, porque o banco gratuito do Render expira em 30 dias.
+services:
+  - type: web
+    name: gastos-fixos
+    runtime: docker
+    plan: free
+    region: virginia
+    # Não usar /api/health aqui: ele consulta o banco, e uma checagem a cada poucos
+    # segundos não deixaria o Neon hibernar, gastando as horas gratuitas dele.
+    healthCheckPath: /
+    buildFilter:
+      paths:
+        - backend/**
+        - frontend/**
+        - Dockerfile
+    envVars:
+      # Pedida na criação: a connection string do Neon, sem connection pooling
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: REDIS_HOST
+        fromService:
+          type: keyvalue
+          name: gastos-fixos-redis
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          type: keyvalue
+          name: gastos-fixos-redis
+          property: port
+      - key: DEMO_MODE
+        value: "true"
+      # O Render fica atrás do Cloudflare, que informa aqui o IP do visitante
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      # Com 0,1 de CPU, conferir a senha leva ~0,7 s; com o custo padrão (12), ~3 s
+      - key: BCRYPT_SALT_ROUNDS
+        value: "10"
+
+  - type: keyvalue
+    name: gastos-fixos-redis
+    plan: free
+    region: virginia
+    maxmemoryPolicy: noeviction # exigência do BullMQ
+    ipAllowList: [] # acesso só pela rede interna
